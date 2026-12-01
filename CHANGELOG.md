@@ -2,6 +2,16 @@
 
 Presentation-only Clear UI work on Bruce firmware for the LILYGO T-Embed CC1101 Plus. Format follows Keep a Changelog; versions are incremental ZIP upgrades applied to a working checkout.
 
+## v0.16
+- Rewrote the Clear UI renderer around exclusive vertical bands derived from measured font metrics and `STATUS_BAR_HEIGHT` instead of overlapping guesses. Bands: status `2..STATUS_BAR_HEIGHT`, title/count `STATUS_BAR_HEIGHT+2 .. +fTitle+4`, rows in-between, tooltip reserved at the bottom, border rounded rect drawn around everything. On 320x170 this lands as roughly status=2..30 / title=32..42 / rows=44..135 pitch~18 / tooltip=137..163 / border=2..165.
+- Status bar drawn once by `drawMainBorder()` before the loop; the renderer never wipes it. Battery, charging glyph, clock and SD/GPS/Wi-Fi/Web/BLE/WG icons now survive every redraw instead of being cleared along with the rows. The legacy scroll and status refresh paths are skipped whenever the Clear UI owns the frame (`renderedClearUi` gate preserved).
+- Row backgrounds pass runs before text pass so glyphs never sit behind another bar. Labels are clipped to their row width via `clearUiClip`; description wrapped inside its own rectangle via `clearUiWrap`. Title also clipped so it cannot spill into counter or marker on narrow panels.
+- Text vertically centered using measured `tft.fontHeight`; marker `C16` hugs the counter inside the title band; marker never overlaps battery because the title band sits strictly below the status band.
+- Display state (datum, foreground, background, text size) saved at entry and restored on exit so nested menus and other draw helpers see what they expect.
+- Renderer still applies at every menu depth (MAIN/SUBMENU/REGULAR share it), still uses the shared cyan/gray palette, still honors rotary navigation and selection callbacks, still reads from `src/core/clear_ui_help_entries.inc`. Hardware and radio code untouched.
+- Layout knobs centralized at the top of `src/core/display.cpp`: `CLEAR_UI_ROWS`, `CLEAR_UI_ROW_INSET_X`, `CLEAR_UI_ROW_GAP`, `CLEAR_UI_ROW_ROUND`, `CLEAR_UI_TIP_LINES`. All vertical math is derived; no magic numbers in the body.
+- Built from a cleaned PlatformIO environment; SHA, geometry check and failed checks in BUILD_REPORT.md. Not flashed automatically; on-panel confirmation still owed.
+
 ## v0.15
 - Removed unused vertical space at the top by combining the status band and menu title/counter into one compact header: `drawStatusBar()` draws clock/battery/connection icons in the upper half of the band, the menu title sits on the lower half, counter and `C15` marker right-aligned in the same band. No separate title strip underneath.
 - Row height bumped to ~21px via a centralized `CLEAR_UI_ROW_TARGET` knob; adaptive shrink only if the reserved footer would drop below two measured text lines. Exactly `CLEAR_UI_ROWS` rows stay visible on the CC1101 Plus landscape (320x170).

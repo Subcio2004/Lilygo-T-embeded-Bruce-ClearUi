@@ -596,11 +596,12 @@ static std::vector<String> clearUiWrap(String text, int cap, int maxLines) {
     return lines;
 }
 // Centralized layout knobs. Tweak here; every Clear UI menu follows.
-#define CLEAR_UI_ROWS          5    // visible options on the small panel
-#define CLEAR_UI_ROW_TARGET    21   // target row height in px (adaptive if space is tight)
-#define CLEAR_UI_BOTTOM_MARGIN 4    // slim bottom margin
-#define CLEAR_UI_ROW_INSET_X   3    // row side inset inside the list area
-#define CLEAR_UI_ROW_GAP       2    // vertical gap between rows
+// Vertical regions are derived from measured font metrics and STATUS_BAR_HEIGHT so they scale to any panel.
+#define CLEAR_UI_ROWS        5    // visible options on the small panel
+#define CLEAR_UI_ROW_INSET_X 3    // horizontal inset of each selection bar inside the list area
+#define CLEAR_UI_ROW_GAP     2    // vertical gap between rows
+#define CLEAR_UI_ROW_ROUND   3    // rounded corner radius for selection bars
+#define CLEAR_UI_TIP_LINES   3    // wrapped description lines reserved in the tooltip band
 
 static bool clearUiRender(int index, std::vector<Option> &options, const char *title) {
 #if defined(HAS_ENCODER) && !defined(HAS_TOUCH)
@@ -613,94 +614,107 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     const uint16_t panelText = clearUiLum(pal.panel) < 128 ? 0xFFFF : 0x0000;
     const uint16_t selectedText = clearUiLum(pal.accent) < 128 ? 0xFFFF : 0x0000;
 
-    // Single combined header: status info + menu title share the top band.
-    const int header = STATUS_BAR_HEIGHT;
-    const int left = BORDER_OFFSET_FROM_SCREEN_EDGE;
-    const int w = tftWidth - 2*left;
-    const int listTop = header;
-    const int innerBottom = tftHeight - CLEAR_UI_BOTTOM_MARGIN;
-
-    // Measure real font heights instead of guessing.
-    const int fTitle = tft.fontHeight(1);
+    // Measure real glyph boxes; every band below is reserved around these heights.
+    const int fTitle = tft.fontHeight(FP);
     const int fFooter = tft.fontHeight(FP);
 
-    // Reserve footer after the fixed rows; adaptive row height keeps five rows visible.
-    const int area = innerBottom - listTop;
-    int rowH = CLEAR_UI_ROW_TARGET;
-    int footer = area - CLEAR_UI_ROWS*rowH;
-    const int minFooter = fFooter*2 + 4;
-    if (footer < minFooter) { footer = minFooter; rowH = (area - footer) / CLEAR_UI_ROWS; }
-    if (w < 160 || rowH < fTitle + 2) return false;
-    const int rowsArea = CLEAR_UI_ROWS * rowH;
+    // Exclusive vertical bands. Status lives above STATUS_BAR_HEIGHT and is drawn once by drawMainBorder;
+    // the Clear UI frame only paints below it so clock, battery and connection icons survive every redraw.
+    const int left = BORDER_OFFSET_FROM_SCREEN_EDGE;
+    const int right = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE;
+    const int w = right - left;
+    const int statusBottom = STATUS_BAR_HEIGHT;
+    const int titleTop = statusBottom + 2;
+    const int titleBottom = titleTop + fTitle + 2;
+    const int tipBottom = tftHeight - BORDER_OFFSET_FROM_SCREEN_EDGE;
+    const int tipHeight = fFooter * CLEAR_UI_TIP_LINES + 4;
+    const int tipTop = tipBottom - tipHeight;
+    const int rowsTop = titleBottom + 2;
+    const int rowsBottom = tipTop - 2;
+    if (w < 160 || rowsBottom - rowsTop < CLEAR_UI_ROWS * (fTitle + 2)) return false;
+    const int pitch = (rowsBottom - rowsTop + CLEAR_UI_ROW_GAP) / CLEAR_UI_ROWS;
+    const int barH = pitch - CLEAR_UI_ROW_GAP;
+    if (barH < fTitle + 2) return false;
 
     const int count = static_cast<int>(options.size());
     int first = index - CLEAR_UI_ROWS / 2;
     if (first > count - CLEAR_UI_ROWS) first = count - CLEAR_UI_ROWS;
     if (first < 0) first = 0;
 
-    Serial.printf("[CLEAR_UI] ctx='%s' label='%s' desc='%s' xy=%d,%d wh=%d,%d hdr=%d ftr=%d rowH=%d rows=%d first=%d fT=%d fF=%d\n",
-                  context.c_str(), options[index].label.c_str(), desc.c_str(), left, listTop, w, area, header, footer, rowH, CLEAR_UI_ROWS, first, fTitle, fFooter);
+    Serial.printf("[CLEAR_UI] ctx='%s' label='%s' desc='%s' xy=%d,%d wh=%d,%d st=%d ttl=%d,%d rws=%d,%d tip=%d,%d pch=%d bar=%d rows=%d first=%d fT=%d fF=%d\n",
+                  context.c_str(), options[index].label.c_str(), desc.c_str(), left, rowsTop, w, rowsBottom - rowsTop,
+                  statusBottom, titleTop, titleBottom, rowsTop, rowsBottom, tipTop, tipBottom, pitch, barH, CLEAR_UI_ROWS, first, fTitle, fFooter);
 
-    const auto datum = tft.getTextDatum();
+    // Save display state so the shared tft object returns the way the caller left it.
+    const auto savedDatum = tft.getTextDatum();
+    const uint32_t savedFg = tft.getTextColor();
+    const uint32_t savedBg = tft.getTextBgColor();
+    const uint8_t savedSize = tft.getTextSize();
+
     tft.setTextDatum(TL_DATUM);
-    tft.fillRect(0, 0, tftWidth, tftHeight, pal.bg);
 
-    // Restore clock / battery / charging / connection icons inside the header band.
-    drawStatusBar();
+    // Backgrounds first, each confined to its own band. Status band intentionally untouched.
+    tft.fillRect(0, statusBottom, tftWidth, tipBottom - statusBottom, pal.bg);
+    tft.drawRoundRect(left, 2, w, tipBottom - 2, 5, pal.accent);
 
-    // Menu title on the lower half of the header band, counter + marker at the right.
-    const int titleY = listTop - fTitle - 2;
-    tft.setTextSize(1);
+    // Title/count band. Title left, counter right, version marker hugging the counter on its left.
+    tft.setTextSize(FP);
     tft.setTextColor(pal.text, pal.bg);
-    tft.drawString(clearUiClip(heading, w/6), left+6, titleY, 1);
-    tft.setTextColor(pal.accent, pal.bg);
-    String counter = String(index+1) + "/" + String(count);
-    const int counterW = counter.length() * LW;
-    const int markerW = 3 * LW + 4;
-    tft.drawString(counter, left + w - 6 - counterW, titleY, 1);
+    const int titleY = titleTop + (titleBottom - titleTop - fTitle) / 2;
+    const String counter = String(index + 1) + "/" + String(count);
+    const int counterW = static_cast<int>(counter.length()) * LW * FP;
+    const int markerW = 3 * LW * FP + 4;
+    const int titleMaxChars = (w - counterW - markerW - 24) / (LW * FP);
+    tft.drawString(clearUiClip(heading, titleMaxChars), left + 6, titleY, FP);
     tft.setTextColor(pal.muted, pal.bg);
-    tft.drawString("C15", left + w - 6 - counterW - markerW, titleY, 1);
+    tft.drawString("C16", right - markerW - 6, titleY, FP);
+    tft.setTextColor(pal.accent, pal.bg);
+    tft.drawString(counter, right - counterW - 6, titleY, FP);
 
-    // Option rows: measured font height used to center text inside each bar.
+    // Row backgrounds pass.
     for (int i = first; i < first + CLEAR_UI_ROWS && i < count; ++i) {
-        const int ry = listTop + (i - first) * rowH;
-        const int rh = rowH - CLEAR_UI_ROW_GAP;
+        const int ry = rowsTop + (i - first) * pitch;
+        const bool selected = i == index;
+        const uint16_t fill = selected ? pal.accent : pal.panel;
+        tft.fillRoundRect(left + CLEAR_UI_ROW_INSET_X, ry, w - 2 * CLEAR_UI_ROW_INSET_X, barH, CLEAR_UI_ROW_ROUND, fill);
+    }
+
+    // Row text pass. Labels centered with measured glyph height, clipped inside the bar.
+    for (int i = first; i < first + CLEAR_UI_ROWS && i < count; ++i) {
+        const int ry = rowsTop + (i - first) * pitch;
         const bool selected = i == index;
         const uint16_t fill = selected ? pal.accent : pal.panel;
         const uint16_t ink = selected ? selectedText : (options[i].enabled ? panelText : clearUiBlend(panelText, pal.panel, 130));
-        tft.fillRoundRect(left+CLEAR_UI_ROW_INSET_X, ry, w-2*CLEAR_UI_ROW_INSET_X, rh, 3, fill);
-
-        const int scale = (static_cast<int>(options[i].label.length()) <= (w-26)/(LW*2)) ? 2 : 1;
+        const int scale = (static_cast<int>(options[i].label.length()) <= (w - 26) / (LW * 2)) ? FM : FP;
         const int fLabel = tft.fontHeight(scale);
-        const int textY = ry + (rh - fLabel) / 2;
-        tft.setTextColor(ink, fill);
+        const int textY = ry + (barH - fLabel) / 2;
         tft.setTextSize(scale);
-        tft.drawString(clearUiClip(options[i].label, (w-26)/(LW*scale)), left+20, textY, 1);
+        tft.setTextColor(ink, fill);
+        tft.drawString(clearUiClip(options[i].label, (w - 26) / (LW * scale)), left + 20, textY, scale);
         if (selected) {
-            const int fMark = tft.fontHeight(1);
-            tft.setTextSize(1);
-            tft.setTextColor(ink, fill);
-            tft.drawString(">", left+8, ry + (rh - fMark) / 2, 1);
+            const int fMark = tft.fontHeight(FP);
+            tft.setTextSize(FP);
+            tft.drawString(">", left + 8, ry + (barH - fMark) / 2, FP);
         }
     }
 
-    // Description band, fixed height so the list never jumps; wrapped to the measured lines.
-    const int fy = listTop + rowsArea;
-    tft.fillRoundRect(left+CLEAR_UI_ROW_INSET_X, fy, w-2*CLEAR_UI_ROW_INSET_X, footer-2, 4, pal.panel);
+    // Tooltip band. Fixed height so the list never jumps between selections.
+    tft.fillRoundRect(left + CLEAR_UI_ROW_INSET_X, tipTop, w - 2 * CLEAR_UI_ROW_INSET_X, tipBottom - tipTop - 2, 4, pal.panel);
     if (desc.length()) {
         tft.setTextSize(FP);
         tft.setTextColor(panelText, pal.panel);
-        const auto lines = clearUiWrap(desc, w/(LW*FP), 3);
+        const auto lines = clearUiWrap(desc, w / (LW * FP), CLEAR_UI_TIP_LINES);
         for (size_t i = 0; i < lines.size(); ++i) {
-            const int ly = fy + 3 + static_cast<int>(i) * fFooter;
-            if (ly + fFooter > innerBottom) break;
-            tft.drawString(lines[i], left+9, ly, FP);
+            const int ly = tipTop + 2 + static_cast<int>(i) * fFooter;
+            if (ly + fFooter > tipBottom) break;
+            tft.drawString(lines[i], left + 9, ly, FP);
         }
     }
 
-    tft.setTextDatum(datum);
-    tft.setTextSize(FM);
-    tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
+    // Restore display state.
+    tft.setTextDatum(savedDatum);
+    tft.setTextColor(savedFg, savedBg);
+    tft.setTextSize(savedSize);
     return true;
 #else
     return false;
