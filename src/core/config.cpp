@@ -10,6 +10,7 @@ JsonDocument BruceConfig::toJson() const {
     setting["priColor"] = String(priColor, HEX);
     setting["secColor"] = String(secColor, HEX);
     setting["bgColor"] = String(bgColor, HEX);
+    setting["paletteMigrated"] = paletteMigrated;
     setting["themeFile"] = themePath;
     setting["themeOnSd"] = theme.fs;
 
@@ -139,6 +140,16 @@ void BruceConfig::fromFile(bool checkFS) {
     } else {
         count++;
         log_e("Fail");
+    }
+    if (!setting["paletteMigrated"].isNull()) {
+        paletteMigrated = setting["paletteMigrated"].as<bool>();
+    }
+    // Migrate the shared palette once. Later user color changes are honored as saved.
+    if (!paletteMigrated) {
+        priColor = DEFAULT_PRICOLOR;
+        secColor = DEFAULT_SECCOLOR;
+        bgColor = DEFAULT_BGCOLOR;
+        paletteMigrated = true;
     }
 
     if (!setting["themeFile"].isNull()) {

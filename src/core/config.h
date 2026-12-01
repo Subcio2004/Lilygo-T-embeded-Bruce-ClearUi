@@ -58,6 +58,9 @@ public:
     int instantBoot = 0;
     String keyboardLang = "QWERTY"; // "QWERTY" | "AZERTY" | "QWERTZ"
 
+    // One-time migration of the shared Clear UI palette. After it runs, saved colors win.
+    bool paletteMigrated = false;
+
 #ifdef HAS_RGB_LED
     // Led
     int ledBright = 50;

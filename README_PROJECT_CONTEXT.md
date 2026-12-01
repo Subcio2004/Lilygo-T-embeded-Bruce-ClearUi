@@ -1,7 +1,7 @@
 # Bruce Clear UI — Project Context and Handoff
 
 Living project record, not a build report. See BUILD_REPORT.md for compile numbers.
-Last updated: 2026-12-01 · Package line: v0.12 · Repository origin: https://github.com/Subcio2004/Lilygo-T-embeded-Bruce-ClearUi (branch `main`). Upstream preserved at https://github.com/BruceDevices/Bruce.
+Last updated: 2026-12-01 · Package line: v0.13 · Repository origin: https://github.com/Subcio2004/Lilygo-T-embeded-Bruce-ClearUi (branch `main`). Upstream preserved at https://github.com/BruceDevices/Bruce.
 
 ## Project goal
 Make Bruce firmware easier to understand, navigate and modify on a LILYGO T-Embed CC1101 Plus (external-antenna version). Keep Bruce's existing working application implementations, hardware drivers and rotary controls. Improve presentation rather than rewrite the firmware or add radio functions. Upgrades ship as downloadable ZIPs and are integrated, built and flashed locally. No GitHub connection is required to build.
@@ -29,9 +29,10 @@ Make Bruce firmware easier to understand, navigate and modify on a LILYGO T-Embe
 | v0.10 | Version re-tag. No visual change. |
 | v0.11 | Palette fallback guard for unset saved colors; keeps charcoal+cyan on first boot / config reset while honoring saved colors. |
 | v0.12 | Diagnostic-kit release built fresh from source; help table verified; added AGENTS.md and formalized project docs. No functionality change. |
+| v0.13 | Layout rebuilt from runtime dims (header 14 / rowH 17 / footer 24) so five rows fit at 320x170 instead of two; removed oversized text-size-2 path. Case-insensitive context-aware tooltips with added connectivity/hardware-info/benign-diagnostic coverage. Shared default palette 07FF/4228/2945 with one-time `paletteMigrated` save migration. Visible C13 marker. Built from cleaned env; SHA in BUILD_REPORT.md. Not yet eyeballed on hardware. |
 
 ## Current state (verified vs proposed)
-- Implemented and compiled: shared palette + fallback, Clear UI renderer routing for eligible menus at any depth, scroll repaint guard, contrast-aware rows, fixed wrapped footer, editable verified help table, carousel palette + wraparound + counter.
+- Implemented and compiled: runtime-dimension renderer layout fitting five rows at 320x170, case-insensitive context-aware tooltips, shared default palette 07FF/4228/2945 with one-time saved-palette migration, shared palette + fallback, Clear UI renderer routing for eligible menus at any depth, scroll repaint guard, contrast-aware rows, wrapped help footer, carousel palette + wraparound + counter, visible C13 marker.
 - Compiled: yes, via `pio run -e lilygo-t-embed-cc1101` (see BUILD_REPORT.md). Latest boot reaches main menu.
 - Hardware-tested by the tool: boot + serial only. Full on-panel acceptance (theme persistence after reboot, fallback after config reset, tooltip accuracy, nested return, carousel wraparound) still to be confirmed on device by the user.
 

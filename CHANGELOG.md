@@ -2,6 +2,14 @@
 
 Presentation-only Clear UI work on Bruce firmware for the LILYGO T-Embed CC1101 Plus. Format follows Keep a Changelog; versions are incremental ZIP upgrades applied to a working checkout.
 
+## v0.13
+- Renderer layout rebuilt from actual runtime dimensions: header 14px, rows 17px, help footer 24px. On the CC1101 Plus landscape (320x170) this fits five visible rows instead of the old two (old header 23 / footer 43 / rowH 22 yielded only two rows). Guard now requires at least five rows or falls back to the stock renderer.
+- Removed the oversized text-size-2 heading/label path; single-size rows and a compact counter. Help wraps to two lines with ellipsis.
+- Tooltip matching is now case-insensitive and context-aware (exact-context entries win over generic ones). Added verified descriptions for connectivity, hardware-info, benign-diagnostic and ordinary-app entries. Dynamic toggle prefixes (LED Blink:, Sound:, InstaBoot:, WiFi Startup:, Keyboard Language:) keep their help. Labels are never echoed as their own description; unknown labels stay blank.
+- Shared default palette changed to primary 0x07FF, secondary 0x4228, background 0x2945 (theme.h). Saved palette migrated exactly once via a `paletteMigrated` flag; after migration the user's saved colors persist and no unrelated settings are reset. No second palette system introduced.
+- Added visible C13 build marker drawn in every Clear UI frame. Nested utility menus confirmed to use the common renderer; custom screens keep Bruce's shared colors.
+- Built from a cleaned PlatformIO environment. See BUILD_REPORT.md. Black-screen fix, drivers and rotary navigation preserved. Firmware not flashed automatically.
+
 ## v0.12
 - Diagnostic-kit release built fresh from source (not a copied binary).
 - Help table verified and kept accurate; benign-diagnostic and everyday-utility coverage confirmed against real menu labels. Unknown labels still render blank.

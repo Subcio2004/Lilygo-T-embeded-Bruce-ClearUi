@@ -7,13 +7,17 @@ How the Clear UI firmware is compiled for the LILYGO T-Embed CC1101 Plus, and th
 - Platform/env: `lilygo-t-embed-cc1101` (this IS the black-screen/backlight fix: BL GPIO21, ST7789 170x320, ROTATION=3). Using `env:lilygo-t-embed` (BL GPIO15) yields a black screen.
 - Command: `pio run -e lilygo-t-embed-cc1101`
 
-## Latest build result (v0.12)
-- Status: SUCCESS.
+## Latest build result (v0.13)
+- Status: SUCCESS after a full PlatformIO clean (`pio run -t clean` then build).
 - RAM: 39.6% used (129768 bytes of 327680).
-- Flash: 27.3% used (4584886 bytes of 16777216).
+- Flash: 27.3% used (4585990 bytes of 16777216).
 - Merged image: `Bruce-lilygo-t-embed-cc1101.bin`, ~4.65 MB, written at `0x0`.
-- Warnings in edited files (`display.cpp`, `settingsColor.h`, `main_menu.cpp`): none.
-- Clean build ~190s; incremental ~70s.
+- Firmware SHA-256: `4b79bcdf4210e0aab4ef17e44620e948b67b9ab3584223c28756f4f47078080e`
+- Verified in compiled image: `C13` marker present; added utility descriptions (e.g. "Scan and connect to Wi-Fi networks.") present.
+- Verified in source: header 14 / rowH 17 / footer 24 layout, five-row guard, case-insensitive description matching, palette defaults 07FF / 4228 / 2945.
+- Row-count math at CC1101 Plus landscape (tftWidth=320, tftHeight=170): x=8, y=STATUS_BAR_HEIGHT(30)+2=32, w=304, h=130; rows=(130-14-24)/17 = 5 visible rows. Confirmed five rows fit.
+- Warnings from edited files (`display.cpp`, `theme.h`, `config.h`, `config.cpp` Clear UI changes): none. The lone `-Wtype-limits` warning at config.cpp:835 is pre-existing in `validateBadUSBBLEKeyDelay` and unrelated to Clear UI.
+- Clean build ~246s; incremental ~70s.
 - Boot verified over serial: reaches `stage=first-mainMenu`; heap free ~141 KB, PSRAM free ~8 MB. Boot-time `ledcAttach`/`openThemeFile` lines are benign ESP32 framework notices (theme falls back to default), not errors.
 
 ## Flash command

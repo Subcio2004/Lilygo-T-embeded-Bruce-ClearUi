@@ -551,10 +551,11 @@ static const ClearHelpEntry clearHelpTable[] = {
 };
 #undef CLEAR_HELP
 static String clearUiDescription(const String &context, const String &label) {
-    // Context-specific matches take priority over generic safe labels.
+    // Case-insensitive, context-aware matching. Exact-context entries beat generic ones.
     for (int pass = 0; pass < 2; ++pass) {
         for (const auto &entry : clearHelpTable) {
-            if ((pass == 0 ? (entry.context[0] && context == entry.context) : !entry.context[0]) && label == entry.label) {
+            bool ctxOk = (pass == 0) ? (entry.context[0] && context.equalsIgnoreCase(entry.context)) : !entry.context[0];
+            if (ctxOk && label.equalsIgnoreCase(entry.label)) {
                 String text(entry.description);
                 text.trim();
                 if (text.length() > 0 && !text.equalsIgnoreCase(label)) return text;
@@ -562,6 +563,7 @@ static String clearUiDescription(const String &context, const String &label) {
             }
         }
     }
+    // Dynamic toggle labels carry a stable prefix plus a chosen value.
     if (label.startsWith("LED Blink:")) return "Turn indicator blinking on or off.";
     if (label.startsWith("Sound:")) return "Enable or disable interface sounds.";
     if (label.startsWith("InstaBoot:")) return "Skip the startup splash screen.";
@@ -599,14 +601,16 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     const String context = title ? String(title) : String("");
     const String heading = context.length() ? context : String("Options");
     const String desc = clearUiDescription(context, options[index].label);
+    // Compact layout sized from actual runtime dimensions. On the T-Embed CC1101 Plus
+    // landscape (320x170) this yields five visible rows instead of the old two.
     const int x = BORDER_OFFSET_FROM_SCREEN_EDGE + 3;
     const int y = STATUS_BAR_HEIGHT + 2;
     const int w = tftWidth - 2*x, h = tftHeight - y - x;
-    const int header = 23, rowH = 22;
-    // Reserve a fixed help region for stable scrolling even when a description is unavailable.
-    const int footer = 43;
+    const int header = 14, rowH = 17;
+    // Fixed help region keeps scrolling stable whether or not a description exists.
+    const int footer = desc.length() ? 24 : 0;
     const int rows = (h - header - footer) / rowH;
-    if (w < 170 || rows < 2) return false;
+    if (w < 160 || rows < 5) return false;
     const ClearUiPalette pal = clearUiPalette(bruceConfig.bgColor, bruceConfig.priColor, bruceConfig.secColor);
     const uint16_t panelText = clearUiLum(pal.panel) < 128 ? 0xFFFF : 0x0000;
     const uint16_t selectedText = clearUiLum(pal.accent) < 128 ? 0xFFFF : 0x0000;
@@ -616,38 +620,40 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     if (first < 0) first = 0;
     const auto datum = tft.getTextDatum();
     tft.setTextDatum(TL_DATUM);
+    tft.fillRect(0, 0, tftWidth, tftHeight, pal.bg);
     tft.fillRect(x, y, w, h, pal.bg);
-    tft.setTextSize(2);
-    tft.setTextColor(pal.text, pal.bg);
-    tft.drawString(clearUiClip(heading, (w-72)/12), x+5, y+2, 1);
     tft.setTextSize(1);
+    tft.setTextColor(pal.text, pal.bg);
+    tft.drawString(clearUiClip(heading, (w-72)/6), x+5, y+2, 1);
     tft.setTextColor(pal.accent, pal.bg);
     String counter = String(index+1) + "/" + String(count);
-    tft.drawString(counter, x+w-5-6*counter.length(), y+7, 1);
-    tft.drawFastHLine(x, y+header-3, w, pal.accent);
+    tft.drawString(counter, x+w-5-6*counter.length(), y+2, 1);
+    // Visible build marker for this release.
+    tft.setTextColor(pal.muted, pal.bg);
+    tft.drawString("C13", x+w-22, tftHeight-11, 1);
+    tft.drawFastHLine(x, y+header-2, w, pal.accent);
     for (int i = first; i < count && i < first+rows; ++i) {
         const int ry = y+header+(i-first)*rowH;
         const bool selected = i == index;
         const uint16_t fill = selected ? pal.accent : pal.panel;
         const uint16_t ink = selected ? selectedText : (options[i].enabled ? panelText : clearUiBlend(panelText, pal.panel, 130));
-        tft.fillRoundRect(x+3, ry, w-10, rowH-3, 3, fill);
+        tft.fillRoundRect(x+3, ry, w-10, rowH-2, 3, fill);
         tft.setTextColor(ink, fill);
         tft.setTextSize(1);
-        tft.drawString(selected ? ">" : " ", x+8, ry+6, 1);
+        tft.drawString(selected ? ">" : " ", x+7, ry+4, 1);
         String label = options[i].label;
-        int scale = static_cast<int>(label.length()) <= (w-28)/12 ? 2 : 1;
+        int scale = static_cast<int>(label.length()) <= (w-26)/6 ? 1 : 1;
         tft.setTextSize(scale);
-        tft.drawString(clearUiClip(label, (w-28)/(6*scale)), x+21, ry+(rowH-3-8*scale)/2, 1);
+        tft.drawString(clearUiClip(label, (w-26)/(6*scale)), x+18, ry+(rowH-2-8*scale)/2, 1);
     }
     if (desc.length()) {
         const int fy = y+h-footer;
         tft.fillRoundRect(x+3, fy, w-6, footer-2, 4, pal.panel);
         tft.setTextSize(1);
         tft.setTextColor(panelText, pal.panel);
-        tft.drawString("WHAT THIS DOES", x+9, fy+3, 1);
-        const auto lines = clearUiWrap(desc, (w-20)/6, 3);
+        const auto lines = clearUiWrap(desc, (w-20)/6, 2);
         for (size_t i = 0; i < lines.size(); ++i)
-            tft.drawString(lines[i], x+9, fy+13+9*i, 1);
+            tft.drawString(lines[i], x+9, fy+3+9*i, 1);
     }
     tft.setTextDatum(datum);
     tft.setTextSize(FM);
