@@ -2,6 +2,16 @@
 
 Presentation-only Clear UI work on Bruce firmware for the LILYGO T-Embed CC1101 Plus. Format follows Keep a Changelog; versions are incremental ZIP upgrades applied to a working checkout.
 
+## v0.15
+- Removed unused vertical space at the top by combining the status band and menu title/counter into one compact header: `drawStatusBar()` draws clock/battery/connection icons in the upper half of the band, the menu title sits on the lower half, counter and `C15` marker right-aligned in the same band. No separate title strip underneath.
+- Row height bumped to ~21px via a centralized `CLEAR_UI_ROW_TARGET` knob; adaptive shrink only if the reserved footer would drop below two measured text lines. Exactly `CLEAR_UI_ROWS` rows stay visible on the CC1101 Plus landscape (320x170).
+- All vertical math derived from real font metrics (`tft.fontHeight` for title, footer and label sizes). Each selection bar centers its label using the measured label height minus the bar's inner height; nothing relies on guessed pixel sizes.
+- Row and footer backgrounds clamp to the list area (`left`, `tftWidth - left`, `innerBottom = tftHeight - CLEAR_UI_BOTTOM_MARGIN`); text is clipped to each rect via `clearUiClip`/`clearUiWrap`, so backgrounds and glyphs never bleed outside their bounds.
+- Battery and charging indicators restored inside every Clear UI frame: `drawStatusBar()` is called after the full-panel repaint so clock, charging glyph, battery bar and SD/GPS/Wi-Fi/Web/BLE/WireGuard icons survive redraws.
+- Shared cyan/gray palette (`clearUiPalette`) and rotary carousel behavior preserved. Help table in `clear_ui_help_entries.inc` untouched (v0.14 tooltip system kept as-is; no template rollback). Renderer still applies at every menu depth (MENU_TYPE_MAIN / SUBMENU / REGULAR share the path).
+- Layout knobs centralized at the top of `src/core/display.cpp`: `CLEAR_UI_ROWS`, `CLEAR_UI_ROW_TARGET`, `CLEAR_UI_BOTTOM_MARGIN`, `CLEAR_UI_ROW_INSET_X`, `CLEAR_UI_ROW_GAP`. Tweak one value and every Clear UI menu follows.
+- Built from a cleaned PlatformIO environment; SHA and geometry check in BUILD_REPORT.md. Not flashed automatically; on-panel confirmation still owed.
+
 ## v0.14
 - Fixed missing tooltips on ordinary utility lists: the MENU_TYPE_REGULAR path was gated on `border`, so bordered=false menus fell back to the stock renderer and `displayScrollingText` overwrote the footer. Regular lists are now routed through the Clear UI renderer whenever they are not compact/interpreter/hover/touch.
 - Five taller rows on the CC1101 Plus landscape (320x170): top margin drops to STATUS_BAR_HEIGHT (no extra pad), rows = 5 with adaptive row height, larger font when the label fits. Reserved ~40px description band that stays fixed so the list does not jump; rows and footer verified not to overlap.

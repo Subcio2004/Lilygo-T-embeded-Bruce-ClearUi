@@ -595,6 +595,13 @@ static std::vector<String> clearUiWrap(String text, int cap, int maxLines) {
     }
     return lines;
 }
+// Centralized layout knobs. Tweak here; every Clear UI menu follows.
+#define CLEAR_UI_ROWS          5    // visible options on the small panel
+#define CLEAR_UI_ROW_TARGET    21   // target row height in px (adaptive if space is tight)
+#define CLEAR_UI_BOTTOM_MARGIN 4    // slim bottom margin
+#define CLEAR_UI_ROW_INSET_X   3    // row side inset inside the list area
+#define CLEAR_UI_ROW_GAP       2    // vertical gap between rows
+
 static bool clearUiRender(int index, std::vector<Option> &options, const char *title) {
 #if defined(HAS_ENCODER) && !defined(HAS_TOUCH)
     if (index < 0 || index >= static_cast<int>(options.size())) return false;
@@ -602,74 +609,93 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     const String heading = context.length() ? context : String("Options");
     const String desc = clearUiDescription(context, options[index].label);
 
-    // Layout tuned for the CC1101 Plus landscape (320x170). Five taller rows plus a dedicated description band.
-    const int left = BORDER_OFFSET_FROM_SCREEN_EDGE + 3;   // horizontal margin
-    const int top = STATUS_BAR_HEIGHT;                     // start right under the status bar
-    const int bottom = 4;                                  // slim bottom margin
-    const int w = tftWidth - 2*left;
-    const int h = tftHeight - top - bottom;
-    const int header = 14;                                 // menu title / counter band
-    const int footer = 40;                                 // reserved readable description area
-    const int rowsArea = h - header - footer;
-    const int rows = 5;
-    if (w < 160 || rowsArea < rows*12) return false;
-    const int rowH = rowsArea / rows;                      // taller rows read better
     const ClearUiPalette pal = clearUiPalette(bruceConfig.bgColor, bruceConfig.priColor, bruceConfig.secColor);
     const uint16_t panelText = clearUiLum(pal.panel) < 128 ? 0xFFFF : 0x0000;
     const uint16_t selectedText = clearUiLum(pal.accent) < 128 ? 0xFFFF : 0x0000;
+
+    // Single combined header: status info + menu title share the top band.
+    const int header = STATUS_BAR_HEIGHT;
+    const int left = BORDER_OFFSET_FROM_SCREEN_EDGE;
+    const int w = tftWidth - 2*left;
+    const int listTop = header;
+    const int innerBottom = tftHeight - CLEAR_UI_BOTTOM_MARGIN;
+
+    // Measure real font heights instead of guessing.
+    const int fTitle = tft.fontHeight(1);
+    const int fFooter = tft.fontHeight(FP);
+
+    // Reserve footer after the fixed rows; adaptive row height keeps five rows visible.
+    const int area = innerBottom - listTop;
+    int rowH = CLEAR_UI_ROW_TARGET;
+    int footer = area - CLEAR_UI_ROWS*rowH;
+    const int minFooter = fFooter*2 + 4;
+    if (footer < minFooter) { footer = minFooter; rowH = (area - footer) / CLEAR_UI_ROWS; }
+    if (w < 160 || rowH < fTitle + 2) return false;
+    const int rowsArea = CLEAR_UI_ROWS * rowH;
+
     const int count = static_cast<int>(options.size());
-    int first = index - rows / 2;
-    if (first > count - rows) first = count - rows;
+    int first = index - CLEAR_UI_ROWS / 2;
+    if (first > count - CLEAR_UI_ROWS) first = count - CLEAR_UI_ROWS;
     if (first < 0) first = 0;
 
-    Serial.printf("[CLEAR_UI] ctx='%s' label='%s' desc='%s' xy=%d,%d wh=%d,%d hdr=%d ftr=%d rowH=%d rows=%d first=%d\n",
-                  context.c_str(), options[index].label.c_str(), desc.c_str(), left, top, w, h, header, footer, rowH, rows, first);
+    Serial.printf("[CLEAR_UI] ctx='%s' label='%s' desc='%s' xy=%d,%d wh=%d,%d hdr=%d ftr=%d rowH=%d rows=%d first=%d fT=%d fF=%d\n",
+                  context.c_str(), options[index].label.c_str(), desc.c_str(), left, listTop, w, area, header, footer, rowH, CLEAR_UI_ROWS, first, fTitle, fFooter);
 
     const auto datum = tft.getTextDatum();
     tft.setTextDatum(TL_DATUM);
     tft.fillRect(0, 0, tftWidth, tftHeight, pal.bg);
 
-    // Version marker lives in the status bar so it never covers the description band.
-    tft.setTextSize(1);
-    tft.setTextColor(pal.muted, pal.bg);
-    tft.drawString("C14", left, 3, 1);
+    // Restore clock / battery / charging / connection icons inside the header band.
+    drawStatusBar();
 
-    // Menu title and position counter.
+    // Menu title on the lower half of the header band, counter + marker at the right.
+    const int titleY = listTop - fTitle - 2;
     tft.setTextSize(1);
     tft.setTextColor(pal.text, pal.bg);
-    tft.drawString(clearUiClip(heading, (w-72)/6), left+5, top+2, 1);
+    tft.drawString(clearUiClip(heading, w/6), left+6, titleY, 1);
     tft.setTextColor(pal.accent, pal.bg);
     String counter = String(index+1) + "/" + String(count);
-    tft.drawString(counter, left+w-5-6*counter.length(), top+2, 1);
-    tft.drawFastHLine(left, top+header-2, w, pal.accent);
+    const int counterW = counter.length() * LW;
+    const int markerW = 3 * LW + 4;
+    tft.drawString(counter, left + w - 6 - counterW, titleY, 1);
+    tft.setTextColor(pal.muted, pal.bg);
+    tft.drawString("C15", left + w - 6 - counterW - markerW, titleY, 1);
 
-    // Option rows. Larger font when it still fits, for readability across only five rows.
-    for (int i = first; i < count && i < first+rows; ++i) {
-        const int ry = top+header+(i-first)*rowH;
+    // Option rows: measured font height used to center text inside each bar.
+    for (int i = first; i < first + CLEAR_UI_ROWS && i < count; ++i) {
+        const int ry = listTop + (i - first) * rowH;
+        const int rh = rowH - CLEAR_UI_ROW_GAP;
         const bool selected = i == index;
         const uint16_t fill = selected ? pal.accent : pal.panel;
         const uint16_t ink = selected ? selectedText : (options[i].enabled ? panelText : clearUiBlend(panelText, pal.panel, 130));
-        tft.fillRoundRect(left+3, ry, w-10, rowH-2, 3, fill);
+        tft.fillRoundRect(left+CLEAR_UI_ROW_INSET_X, ry, w-2*CLEAR_UI_ROW_INSET_X, rh, 3, fill);
+
+        const int scale = (static_cast<int>(options[i].label.length()) <= (w-26)/(LW*2)) ? 2 : 1;
+        const int fLabel = tft.fontHeight(scale);
+        const int textY = ry + (rh - fLabel) / 2;
         tft.setTextColor(ink, fill);
-        tft.setTextSize(1);
-        tft.drawString(selected ? ">" : " ", left+7, ry+(rowH-10)/2, 1);
-        String label = options[i].label;
-        int scale = (static_cast<int>(label.length()) <= (w-26)/12) ? 2 : 1;
-        int labelY = ry + (rowH-2 - 8*scale) / 2;
-        if (labelY < ry) labelY = ry;
         tft.setTextSize(scale);
-        tft.drawString(clearUiClip(label, (w-26)/(6*scale)), left+20, labelY, 1);
+        tft.drawString(clearUiClip(options[i].label, (w-26)/(LW*scale)), left+20, textY, 1);
+        if (selected) {
+            const int fMark = tft.fontHeight(1);
+            tft.setTextSize(1);
+            tft.setTextColor(ink, fill);
+            tft.drawString(">", left+8, ry + (rh - fMark) / 2, 1);
+        }
     }
 
-    // Description band, always reserved so the list does not jump between entries.
-    const int fy = top + h - footer;
-    tft.fillRoundRect(left+3, fy, w-6, footer-2, 4, pal.panel);
+    // Description band, fixed height so the list never jumps; wrapped to the measured lines.
+    const int fy = listTop + rowsArea;
+    tft.fillRoundRect(left+CLEAR_UI_ROW_INSET_X, fy, w-2*CLEAR_UI_ROW_INSET_X, footer-2, 4, pal.panel);
     if (desc.length()) {
-        tft.setTextSize(1);
+        tft.setTextSize(FP);
         tft.setTextColor(panelText, pal.panel);
-        const auto lines = clearUiWrap(desc, (w-20)/6, 3);
-        for (size_t i = 0; i < lines.size(); ++i)
-            tft.drawString(lines[i], left+9, fy+4+10*i, 1);
+        const auto lines = clearUiWrap(desc, w/(LW*FP), 3);
+        for (size_t i = 0; i < lines.size(); ++i) {
+            const int ly = fy + 3 + static_cast<int>(i) * fFooter;
+            if (ly + fFooter > innerBottom) break;
+            tft.drawString(lines[i], left+9, ly, FP);
+        }
     }
 
     tft.setTextDatum(datum);
