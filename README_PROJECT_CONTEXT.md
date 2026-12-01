@@ -1,0 +1,54 @@
+# Bruce Clear UI — Project Context and Handoff
+
+Living project record, not a build report. See BUILD_REPORT.md for compile numbers.
+Last updated: 2026-12-01 · Package line: v0.12 · Repository origin: https://github.com/Subcio2004/Lilygo-T-embeded-Bruce-ClearUi (branch `main`). Upstream preserved at https://github.com/BruceDevices/Bruce.
+
+## Project goal
+Make Bruce firmware easier to understand, navigate and modify on a LILYGO T-Embed CC1101 Plus (external-antenna version). Keep Bruce's existing working application implementations, hardware drivers and rotary controls. Improve presentation rather than rewrite the firmware or add radio functions. Upgrades ship as downloadable ZIPs and are integrated, built and flashed locally. No GitHub connection is required to build.
+
+## Requirements (carry forward)
+- Main menu: horizontal rotary carousel. Large selected icon; smaller previous/next icons with names; wraparound; press to open. Position counter.
+- Standard menus: readable vertical lists, clear selection, consistent spacing and position indicator. Nested menus follow the same style at any depth.
+- Shared theme: charcoal background, dark-gray panels, cyan accent, high-contrast readable text across status bar, border, carousel, nested menus and ordinary legacy screens. Keep meaningful semantic colors (errors, indicators, graphs).
+- Theme source of truth is Bruce's saved colors via `clearUiPalette(...)`; unset colors fall back to charcoal `2945`, panel `4228`, accent `07FF`. Legacy apps keep original layout where needed but share the theme where supported.
+- Tooltips explain what the selected everyday utility actually does, in plain English, verified against the real action. Never echo the label, add filler, or write operational help for disruptive tools. Unknown entries show blank.
+- Device-specific visibility profile: hide options needing absent hardware; optional accessory menus enabled separately. Do not auto-start radio functions.
+- Keep palette and help definitions centralized and editable, separate from rendering logic.
+- Preserve the black-screen fix, startup behavior, rotary navigation and hardware. Do not flash automatically.
+
+## History and evidence
+| Version | Intent / outcome |
+|---|---|
+| v0.1-0.2 | Contextual-help and list-styling prototypes; source patches, not standalone firmware. |
+| v0.3 | Horizontal carousel with adjacent icon previews. |
+| v0.4 | Stock Plus hardware visibility profile and optional accessories. |
+| v0.5 | Shared styling/help groundwork. Black screen fixed and confirmed on hardware; colors/tooltips still inconsistent. |
+| v0.6 | Status bar, nested-menu and tooltip repair. List moved below status strip; empty help boxes suppressed. Some legacy menus still appeared. |
+| v0.7 | Edge/outline polish: full-screen background clear, consistent status separator. Low visual delta. |
+| v0.9 | Shared palette as source of truth; contrast-aware rows; fixed help footer with wrap+ellipsis; editable context+label help table; shared rendering for eligible submenus and bordered regular lists; scroll repaint protection. |
+| v0.10 | Version re-tag. No visual change. |
+| v0.11 | Palette fallback guard for unset saved colors; keeps charcoal+cyan on first boot / config reset while honoring saved colors. |
+| v0.12 | Diagnostic-kit release built fresh from source; help table verified; added AGENTS.md and formalized project docs. No functionality change. |
+
+## Current state (verified vs proposed)
+- Implemented and compiled: shared palette + fallback, Clear UI renderer routing for eligible menus at any depth, scroll repaint guard, contrast-aware rows, fixed wrapped footer, editable verified help table, carousel palette + wraparound + counter.
+- Compiled: yes, via `pio run -e lilygo-t-embed-cc1101` (see BUILD_REPORT.md). Latest boot reaches main menu.
+- Hardware-tested by the tool: boot + serial only. Full on-panel acceptance (theme persistence after reboot, fallback after config reset, tooltip accuracy, nested return, carousel wraparound) still to be confirmed on device by the user.
+
+## Known issues / limitations
+- Help table is curated, not a complete catalog of every Bruce tool. Unknown labels intentionally render blank.
+- Some legacy application screens keep their own layout; they follow the theme where supported but are not fully restyled.
+- On-board appearance after reboot/config-reset not yet eyeballed on hardware.
+- Hardware pin availability and board revision details are unresolved; treat proposed connections as unverified.
+
+## Future plans
+- Broaden verified tooltip coverage for remaining benign utilities; keep rejecting generic filler.
+- Audit any remaining decorative hardcoded colors against the shared palette (decorative only).
+- Confirm theme persistence and palette fallback on hardware; then tighten the acceptance checklist here.
+- Keep packaging every completed update as a ZIP and pushing to `main`; report commit hash each time. Never overwrite newer source with an older ZIP. Never auto-flash.
+
+## Deferred ideas (not scheduled)
+Separate frontend (chose to unify colors on Bruce's own UI instead). Raspberry Pi architecture. Optional XIAO ESP32-C5 expansion base (separate future project, `README_base.md`); no coprocessor integration implemented. Preserve standalone operation.
+
+## Handoff rule
+Read AGENTS.md, README_PROJECT_CONTEXT.md and CHANGELOG.md before changing anything. Prefer actual source and build evidence over historical claims. After each iteration, record version, actual changes, build result, tested result and known issues, distinguishing proposed vs implemented vs compiled vs hardware-tested. Keep upstream license and attribution.
