@@ -601,16 +601,19 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     const String context = title ? String(title) : String("");
     const String heading = context.length() ? context : String("Options");
     const String desc = clearUiDescription(context, options[index].label);
-    // Compact layout sized from actual runtime dimensions. On the T-Embed CC1101 Plus
-    // landscape (320x170) this yields five visible rows instead of the old two.
-    const int x = BORDER_OFFSET_FROM_SCREEN_EDGE + 3;
-    const int y = STATUS_BAR_HEIGHT + 2;
-    const int w = tftWidth - 2*x, h = tftHeight - y - x;
-    const int header = 14, rowH = 17;
-    // Fixed help region keeps scrolling stable whether or not a description exists.
-    const int footer = desc.length() ? 24 : 0;
-    const int rows = (h - header - footer) / rowH;
-    if (w < 160 || rows < 5) return false;
+
+    // Layout tuned for the CC1101 Plus landscape (320x170). Five taller rows plus a dedicated description band.
+    const int left = BORDER_OFFSET_FROM_SCREEN_EDGE + 3;   // horizontal margin
+    const int top = STATUS_BAR_HEIGHT;                     // start right under the status bar
+    const int bottom = 4;                                  // slim bottom margin
+    const int w = tftWidth - 2*left;
+    const int h = tftHeight - top - bottom;
+    const int header = 14;                                 // menu title / counter band
+    const int footer = 40;                                 // reserved readable description area
+    const int rowsArea = h - header - footer;
+    const int rows = 5;
+    if (w < 160 || rowsArea < rows*12) return false;
+    const int rowH = rowsArea / rows;                      // taller rows read better
     const ClearUiPalette pal = clearUiPalette(bruceConfig.bgColor, bruceConfig.priColor, bruceConfig.secColor);
     const uint16_t panelText = clearUiLum(pal.panel) < 128 ? 0xFFFF : 0x0000;
     const uint16_t selectedText = clearUiLum(pal.accent) < 128 ? 0xFFFF : 0x0000;
@@ -618,43 +621,57 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     int first = index - rows / 2;
     if (first > count - rows) first = count - rows;
     if (first < 0) first = 0;
+
+    Serial.printf("[CLEAR_UI] ctx='%s' label='%s' desc='%s' xy=%d,%d wh=%d,%d hdr=%d ftr=%d rowH=%d rows=%d first=%d\n",
+                  context.c_str(), options[index].label.c_str(), desc.c_str(), left, top, w, h, header, footer, rowH, rows, first);
+
     const auto datum = tft.getTextDatum();
     tft.setTextDatum(TL_DATUM);
     tft.fillRect(0, 0, tftWidth, tftHeight, pal.bg);
-    tft.fillRect(x, y, w, h, pal.bg);
+
+    // Version marker lives in the status bar so it never covers the description band.
+    tft.setTextSize(1);
+    tft.setTextColor(pal.muted, pal.bg);
+    tft.drawString("C14", left, 3, 1);
+
+    // Menu title and position counter.
     tft.setTextSize(1);
     tft.setTextColor(pal.text, pal.bg);
-    tft.drawString(clearUiClip(heading, (w-72)/6), x+5, y+2, 1);
+    tft.drawString(clearUiClip(heading, (w-72)/6), left+5, top+2, 1);
     tft.setTextColor(pal.accent, pal.bg);
     String counter = String(index+1) + "/" + String(count);
-    tft.drawString(counter, x+w-5-6*counter.length(), y+2, 1);
-    // Visible build marker for this release.
-    tft.setTextColor(pal.muted, pal.bg);
-    tft.drawString("C13", x+w-22, tftHeight-11, 1);
-    tft.drawFastHLine(x, y+header-2, w, pal.accent);
+    tft.drawString(counter, left+w-5-6*counter.length(), top+2, 1);
+    tft.drawFastHLine(left, top+header-2, w, pal.accent);
+
+    // Option rows. Larger font when it still fits, for readability across only five rows.
     for (int i = first; i < count && i < first+rows; ++i) {
-        const int ry = y+header+(i-first)*rowH;
+        const int ry = top+header+(i-first)*rowH;
         const bool selected = i == index;
         const uint16_t fill = selected ? pal.accent : pal.panel;
         const uint16_t ink = selected ? selectedText : (options[i].enabled ? panelText : clearUiBlend(panelText, pal.panel, 130));
-        tft.fillRoundRect(x+3, ry, w-10, rowH-2, 3, fill);
+        tft.fillRoundRect(left+3, ry, w-10, rowH-2, 3, fill);
         tft.setTextColor(ink, fill);
         tft.setTextSize(1);
-        tft.drawString(selected ? ">" : " ", x+7, ry+4, 1);
+        tft.drawString(selected ? ">" : " ", left+7, ry+(rowH-10)/2, 1);
         String label = options[i].label;
-        int scale = static_cast<int>(label.length()) <= (w-26)/6 ? 1 : 1;
+        int scale = (static_cast<int>(label.length()) <= (w-26)/12) ? 2 : 1;
+        int labelY = ry + (rowH-2 - 8*scale) / 2;
+        if (labelY < ry) labelY = ry;
         tft.setTextSize(scale);
-        tft.drawString(clearUiClip(label, (w-26)/(6*scale)), x+18, ry+(rowH-2-8*scale)/2, 1);
+        tft.drawString(clearUiClip(label, (w-26)/(6*scale)), left+20, labelY, 1);
     }
+
+    // Description band, always reserved so the list does not jump between entries.
+    const int fy = top + h - footer;
+    tft.fillRoundRect(left+3, fy, w-6, footer-2, 4, pal.panel);
     if (desc.length()) {
-        const int fy = y+h-footer;
-        tft.fillRoundRect(x+3, fy, w-6, footer-2, 4, pal.panel);
         tft.setTextSize(1);
         tft.setTextColor(panelText, pal.panel);
-        const auto lines = clearUiWrap(desc, (w-20)/6, 2);
+        const auto lines = clearUiWrap(desc, (w-20)/6, 3);
         for (size_t i = 0; i < lines.size(); ++i)
-            tft.drawString(lines[i], x+9, fy+3+9*i, 1);
+            tft.drawString(lines[i], left+9, fy+4+10*i, 1);
     }
+
     tft.setTextDatum(datum);
     tft.setTextSize(FM);
     tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
@@ -777,7 +794,7 @@ int loopOptions(
                 if (menuType == MENU_TYPE_SUBMENU) {
                     renderedClearUi = clearUiRender(index, options, subText);
                     if (!renderedClearUi) drawSubmenu(index, options, subText);
-                } else if (menuType == MENU_TYPE_REGULAR && !compact && border && !interpreter &&
+                } else if (menuType == MENU_TYPE_REGULAR && !compact && !interpreter &&
                            (renderedClearUi = clearUiRender(index, options, subText))) {
                     // Clear UI owns this frame, including the selected-row text; scroll is skipped below.
                 } else {

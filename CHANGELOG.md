@@ -2,6 +2,14 @@
 
 Presentation-only Clear UI work on Bruce firmware for the LILYGO T-Embed CC1101 Plus. Format follows Keep a Changelog; versions are incremental ZIP upgrades applied to a working checkout.
 
+## v0.14
+- Fixed missing tooltips on ordinary utility lists: the MENU_TYPE_REGULAR path was gated on `border`, so bordered=false menus fell back to the stock renderer and `displayScrollingText` overwrote the footer. Regular lists are now routed through the Clear UI renderer whenever they are not compact/interpreter/hover/touch.
+- Five taller rows on the CC1101 Plus landscape (320x170): top margin drops to STATUS_BAR_HEIGHT (no extra pad), rows = 5 with adaptive row height, larger font when the label fits. Reserved ~40px description band that stays fixed so the list does not jump; rows and footer verified not to overlap.
+- Moved the version marker into the status bar and renamed it C14 so it no longer sits over the description area.
+- Added `[CLEAR_UI]` serial logging of the selected context, label, resolved description and computed draw coordinates to debug the real render path.
+- Case-insensitive lookup retained; added verified descriptions (Wifi, Connect to Wifi, Start WiFi AP, SSH, TelNet, Bluetooth and friends). Tooltips refresh on every rotary selection change. Help table and layout constants kept centralized and easy to edit. No tool name used as its own description.
+- Built from a cleaned PlatformIO environment; SHA in BUILD_REPORT.md. Not flashed automatically; on-panel confirmation still owed.
+
 ## v0.13
 - Renderer layout rebuilt from actual runtime dimensions: header 14px, rows 17px, help footer 24px. On the CC1101 Plus landscape (320x170) this fits five visible rows instead of the old two (old header 23 / footer 43 / rowH 22 yielded only two rows). Guard now requires at least five rows or falls back to the stock renderer.
 - Removed the oversized text-size-2 heading/label path; single-size rows and a compact counter. Help wraps to two lines with ellipsis.
