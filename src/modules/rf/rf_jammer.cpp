@@ -211,47 +211,61 @@ void RFJammer::run_full_jammer() {
     uint32_t startTime = millis();
     uint32_t lastCheckTime = startTime;
     uint32_t lastDisplayTime = startTime;
+    uint32_t cycleStart = startTime;
     uint8_t phase = 0; // Cycle through 3 attack phases
 
     while (sendRF) {
         uint32_t currentTime = millis();
         uint32_t elapsed = currentTime - startTime;
 
-        // Phase rotation every 100ms for maximum spectral diversity
-        phase = (elapsed / 100) % 3;
+        // Duty cycle: 150ms of TX then 50ms of silence. Sustained TX thermally throttles
+        // the module mid-session and the output level sags; the gap keeps it constant.
+        uint32_t inCycle = currentTime - cycleStart;
+        if (inCycle >= 200) {
+            cycleStart = currentTime;
+            inCycle = 0;
+        }
 
-        switch (phase) {
-            case 0:
-                // Phase A: Ultra-rapid micro-glitches (1µs LOW every 4µs)
-                for (int i = 0; i < 100 && sendRF; i++) {
+        if (inCycle < 150) {
+            // Phase rotation every 100ms for maximum spectral diversity
+            phase = (elapsed / 100) % 3;
+
+            switch (phase) {
+                case 0:
+                    // Phase A: Ultra-rapid micro-glitches (1µs LOW every 4µs)
+                    for (int i = 0; i < 100 && sendRF; i++) {
+                        digitalWrite(nTransmitterPin, HIGH);
+                        delayMicroseconds(3);
+                        digitalWrite(nTransmitterPin, LOW);
+                        delayMicroseconds(1);
+                        pulseCount++;
+                    }
+                    break;
+                case 1:
+                    // Phase B: Variable-width burst disruption (2-20µs pulses)
+                    for (int i = 0; i < 50 && sendRF; i++) {
+                        uint32_t w = 2 + (micros() % 18);
+                        digitalWrite(nTransmitterPin, HIGH);
+                        delayMicroseconds(w);
+                        digitalWrite(nTransmitterPin, LOW);
+                        delayMicroseconds(1);
+                        pulseCount++;
+                    }
+                    break;
+                case 2:
+                    // Phase C: Sustained carrier with periodic hard cuts
                     digitalWrite(nTransmitterPin, HIGH);
-                    delayMicroseconds(3);
+                    delayMicroseconds(80);
                     digitalWrite(nTransmitterPin, LOW);
-                    delayMicroseconds(1);
-                    pulseCount++;
-                }
-                break;
-            case 1:
-                // Phase B: Variable-width burst disruption (2-20µs pulses)
-                for (int i = 0; i < 50 && sendRF; i++) {
-                    uint32_t w = 2 + (micros() % 18);
+                    delayMicroseconds(2);
                     digitalWrite(nTransmitterPin, HIGH);
-                    delayMicroseconds(w);
-                    digitalWrite(nTransmitterPin, LOW);
-                    delayMicroseconds(1);
-                    pulseCount++;
-                }
-                break;
-            case 2:
-                // Phase C: Sustained carrier with periodic hard cuts
-                digitalWrite(nTransmitterPin, HIGH);
-                delayMicroseconds(80);
-                digitalWrite(nTransmitterPin, LOW);
-                delayMicroseconds(2);
-                digitalWrite(nTransmitterPin, HIGH);
-                delayMicroseconds(80);
-                pulseCount += 2;
-                break;
+                    delayMicroseconds(80);
+                    pulseCount += 2;
+                    break;
+            }
+        } else {
+            // Idle window: PA off, no toggling, so the module recovers between bursts.
+            digitalWrite(nTransmitterPin, LOW);
         }
 
         if (currentTime - lastCheckTime > 100) {
@@ -438,6 +452,7 @@ void RFJammer::run_sweep_jammer() {
     uint32_t startTime = millis();
     uint32_t lastCheckTime = startTime;
     uint32_t lastDisplayTime = startTime;
+    uint32_t cycleStart = startTime;
 
     // Start TX on first frequency
     ELECHOUSE_cc1101.setMHZ(currentFreq);
@@ -447,13 +462,25 @@ void RFJammer::run_sweep_jammer() {
         // Sweep frequency
         ELECHOUSE_cc1101.setMHZ(currentFreq);
 
-        // TX burst at each frequency — 40 pulses with tight timing
-        for (int burst = 0; burst < 40 && sendRF; burst++) {
-            digitalWrite(nTransmitterPin, HIGH);
-            delayMicroseconds(30);
+        uint32_t now = millis();
+        uint32_t inCycle = now - cycleStart;
+        if (inCycle >= 200) {
+            cycleStart = now;
+            inCycle = 0;
+        }
+
+        // Duty cycle: TX burst for 150ms, then 50ms of silence for the module to recover.
+        if (inCycle < 150) {
+            // TX burst at each frequency — 40 pulses with tight timing
+            for (int burst = 0; burst < 40 && sendRF; burst++) {
+                digitalWrite(nTransmitterPin, HIGH);
+                delayMicroseconds(30);
+                digitalWrite(nTransmitterPin, LOW);
+                delayMicroseconds(5);
+                pulseCount++;
+            }
+        } else {
             digitalWrite(nTransmitterPin, LOW);
-            delayMicroseconds(5);
-            pulseCount++;
         }
 
         // Bidirectional sweep

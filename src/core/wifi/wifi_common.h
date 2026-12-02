@@ -59,6 +59,12 @@ void wifiConnectTask(void *pvParameters);
  */
 void ensureWifiPlatform();
 
+/**
+ * @brief Channel pinned from the Channel Analyzer (0 = automatic, use the AP-reported channel)
+ * @note Set from the Channel Analyzer screen with SEL; every later STA join honours it
+ */
+extern uint8_t wifiLockedChannel;
+
 // private
 /**
  * @brief Connects to wifiNetwork

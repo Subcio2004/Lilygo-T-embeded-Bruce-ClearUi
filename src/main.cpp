@@ -523,6 +523,16 @@ void setup() {
     esp_wifi_set_max_tx_power(80); // 80 translates to 20dBm
     esp_wifi_set_country(&country);
 
+    // Explicit antenna selection so the driver does not fall back to an unconfigured state.
+    // This panel is single-feed: AUTO simply pins the onboard path for both directions.
+    wifi_ant_config_t antConfig = {};
+    antConfig.rx_ant_mode = WIFI_ANT_MODE_AUTO;
+    antConfig.rx_ant_default = WIFI_ANT_ANT0;
+    antConfig.tx_ant_mode = WIFI_ANT_MODE_AUTO;
+    antConfig.enabled_ant0 = 0;
+    antConfig.enabled_ant1 = 1;
+    esp_wifi_set_ant(&antConfig);
+
     // Some GPIO Settings (such as CYD's brightness control must be set after tft and sdcard)
     _post_setup_gpio();
     // Some board interfaces initialize or reset the backlight in post-setup,

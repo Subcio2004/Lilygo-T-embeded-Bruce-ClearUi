@@ -17,6 +17,16 @@
 static TaskHandle_t timezoneTaskHandle = NULL;
 static bool wifiTransitioning = false;
 
+uint8_t wifiLockedChannel = 0;
+
+// PS-mode idling is the usual cause of stutter on a distant AP: the radio sleeps between
+// bursts. Both the Arduino wrapper and the raw IDF call are issued because the AP and
+// promiscuous paths can bypass the wrapper.
+static void disableWifiPowerSave() {
+    WiFi.setSleep(false);
+    esp_wifi_set_ps(WIFI_PS_NONE);
+}
+
 esp_err_t wifiRawTx(wifi_interface_t ifx, const void *frame, int len, uint8_t retries) {
     esp_err_t err = esp_wifi_80211_tx(ifx, frame, len, false);
     for (uint8_t i = 0; err == ESP_ERR_NO_MEM && i < retries; i++) {
@@ -113,7 +123,16 @@ bool _connectToWifiNetwork(const String &ssid, const String &pwd, int32_t channe
     WiFi.mode(WIFI_MODE_STA);
     RAM_LOG("wifi post-mode");
     vTaskDelay(10 / portTICK_PERIOD_MS);
-    WiFi.begin(ssid.c_str(), pwd.length() > 0 ? pwd.c_str() : NULL, channel, bssid);
+
+    int32_t useChannel = wifiLockedChannel ? (int32_t)wifiLockedChannel : channel;
+    if (wifiLockedChannel) {
+        // HT20 lock: WIFI_SECOND_CHAN_NONE keeps the channel width narrow so the energy
+        // stays concentrated on the picked channel.
+        esp_wifi_set_channel((uint8_t)useChannel, WIFI_SECOND_CHAN_NONE);
+        Serial.printf("[WIFI] locked ch=%d ht20\n", (int)useChannel);
+    }
+    WiFi.begin(ssid.c_str(), pwd.length() > 0 ? pwd.c_str() : NULL, useChannel, bssid);
+    disableWifiPowerSave();
 
     int i = 1;
     while (!WiFi.isConnected()) {
@@ -140,7 +159,9 @@ bool _connectToWifiNetwork(const String &ssid, const String &pwd, int32_t channe
 bool _setupAP() {
     IPAddress AP_GATEWAY(172, 0, 0, 1);
     WiFi.softAPConfig(AP_GATEWAY, AP_GATEWAY, IPAddress(255, 255, 255, 0));
-    WiFi.softAP(bruceConfig.wifiAp.ssid, bruceConfig.wifiAp.pwd, 6, 0, 4, false);
+    uint8_t apChannel = wifiLockedChannel ? wifiLockedChannel : 6;
+    WiFi.softAP(bruceConfig.wifiAp.ssid, bruceConfig.wifiAp.pwd, apChannel, 0, 4, false);
+    disableWifiPowerSave();
     wifiIP = WiFi.softAPIP().toString(); // update global var
     Serial.println("IP: " + wifiIP);
     wifiConnected = true;
@@ -328,9 +349,10 @@ void wifiConnectTask(void *pvParameters) {
         bool knownOpenNet = WiFi.encryptionType(i) == WIFI_AUTH_OPEN && bruceConfig.hasWifiCredential(ssid);
         if (pwd == "" && !knownOpenNet) continue;
 
-        int32_t ch = WiFi.channel(i);
+        int32_t ch = wifiLockedChannel ? (int32_t)wifiLockedChannel : WiFi.channel(i);
         uint8_t *bssid = WiFi.BSSID(i);
         WiFi.begin(ssid.c_str(), pwd.length() > 0 ? pwd.c_str() : NULL, ch, bssid);
+        disableWifiPowerSave();
         for (int i = 0; i < 50; i++) {
             if (WiFi.isConnected()) {
                 wifiConnected = true;

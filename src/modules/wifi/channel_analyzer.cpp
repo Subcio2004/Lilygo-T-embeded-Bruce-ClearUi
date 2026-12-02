@@ -75,6 +75,11 @@ void channel_analyzer_setup() {
     uint16_t dwell = 350; // ms per channel, adjustable with Up/Down
     int idx = 0;
 
+    // Best channel so far: lowest airtime among channels with a usable signal.
+    uint8_t bestCh = 0;
+    uint8_t bestLoad = 255;
+    int8_t bestRssi = -128;
+
     WifiSpectrumView view;
     if (!view.begin("Channel Analyzer")) {
         displayError("Out of memory", true);
@@ -130,11 +135,26 @@ void channel_analyzer_setup() {
         if (load[ch] > peak[ch]) peak[ch] = load[ch];
         rssi[ch] = (ca_rssi_peak == -128) ? 0 : ca_rssi_peak;
 
+        // Only channels with a workable signal compete; a silent band is not a good band.
+        if (rssi[ch] > -85 && load[ch] <= bestLoad) {
+            bestLoad = load[ch];
+            bestRssi = rssi[ch];
+            bestCh = ch;
+        }
+
         view.commit(load, ch);
+        String bestText = bestCh ? (" BEST:" + String(bestCh) + "(" + String(bestLoad) + "%/" + String(bestRssi) + ")") : String("");
         view.status(
             "CH" + String(ch) + " " + String(load[ch]) + "% PK" + String(peak[ch]) + "% " +
-            String(rssi[ch]) + "dBm " + String(dwell) + "ms"
+            String(rssi[ch]) + "dBm" + bestText + " " + String(dwell) + "ms"
         );
+
+        if (check(SelPress) && bestCh) {
+            wifiLockedChannel = bestCh;
+            Serial.printf("[ChAnalyzer] locked ch=%d ht20\n", bestCh);
+            view.status("Lock CH" + String(bestCh) + " HT20 saved");
+            vTaskDelay(300 / portTICK_PERIOD_MS);
+        }
 
         idx = (idx + 1) % CA_NCH;
         if (idx == 0) drawStatusBar(); // keep battery/clock fresh once per sweep
