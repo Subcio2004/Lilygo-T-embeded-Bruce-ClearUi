@@ -22,7 +22,8 @@ void nrf_jammer() {
     byte Test_channels[] = {50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 2,  4,  6,  8,
                             10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48};
 
-    byte wifi_channels[] = {2, 7, 12, 17, 22, 27, 32, 37, 42, 47, 52, 57, 62, 67, 72, 77};
+    // True Wi-Fi centre frequencies: NRF channel n = 2400 + n MHz, so ch1=12, ch6=37, ch11=62.
+    byte wifi_channels[] = {12, 17, 22, 27, 32, 37, 42, 47, 52, 57, 62};
 
     byte ble_channels[] = {2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
                            22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41};
@@ -93,10 +94,20 @@ void nrf_jammer() {
         bool need_reshuffle = true;
         uint8_t shuffled_idx[124];
 
-        // Re-arm the constant carrier on the first channel of the active band set.
-        auto rearmHold = [&]() {
+        // Channel parked by Hold: the entry of the active band set at the given index.
+        auto holdChannel = [&](int idx) -> uint8_t {
+            size_t count = modes[modeIndex].count;
+            if (count == 0) return 0;
+            if (idx < 0) idx = 0;
+            if (idx >= (int)count) idx = (int)count - 1;
+            return modes[modeIndex].channels[idx];
+        };
+        // Re-arm the constant carrier on the currently parked channel. CE goes HIGH inside
+        // startConstCarrier(), which is what keeps the emission continuous for the antenna.
+        auto rearmHold = [&](int idx) {
             if (!CHECK_NRF_SPI(mode)) return;
-            uint8_t ch = modes[modeIndex].channels[0];
+            uint8_t ch = holdChannel(idx);
+            if (!ch) return;
             NRFradio.setChannel(ch);
             NRFradio.startConstCarrier(RF24_PA_MAX, ch);
         };
@@ -148,9 +159,11 @@ void nrf_jammer() {
                 _modeName = _modeName.substring(0, 13);
                 padprintln("MODE : " + _modeName);
                 const char *hopNames[] = {"Sequential ", "FHSS       ", "Hold       "};
-                padprintln("HOP  : " + String(hopNames[hopping_mode % 3]));
+                String hopLine = String(hopNames[hopping_mode % 3]);
+                if (hopping_mode == 2) hopLine += String(holdChannel(hopIndex));
+                padprintln("HOP  : " + hopLine);
                 padprintln("");
-                padprintln("> Switch Mode: Next/Prev");
+                padprintln("> Next/Prev: Mode / Aim");
                 padprintln("> Hop Mode: Sel");
                 padprintln("> Exit: Esc");
 
@@ -185,21 +198,32 @@ void nrf_jammer() {
                 if (CHECK_NRF_SPI(mode)) { NRFradio.setChannel(modes[modeIndex].channels[ch_idx]); }
             }
 
+            // In Hold the carrier is parked, so Next/Prev aim it inside the active band set.
+            // The other hop modes keep Next/Prev as band-set selectors.
             if (check(NextPress)) {
-                modeIndex++;
-                if (modeIndex >= (int)(sizeof(modes) / sizeof(modes[0]))) modeIndex = 0;
-                hopIndex = 0;
-                need_reshuffle = true;
+                if (hopping_mode == 2) {
+                    hopIndex = (hopIndex + 1) % (int)modes[modeIndex].count;
+                    rearmHold(hopIndex);
+                } else {
+                    modeIndex++;
+                    if (modeIndex >= (int)(sizeof(modes) / sizeof(modes[0]))) modeIndex = 0;
+                    hopIndex = 0;
+                    need_reshuffle = true;
+                }
                 redraw = true;
-                if (hopping_mode == 2) rearmHold();
             }
             if (check(PrevPress)) {
-                modeIndex--;
-                if (modeIndex < 0) modeIndex = (sizeof(modes) / sizeof(modes[0])) - 1;
-                hopIndex = 0;
-                need_reshuffle = true;
+                if (hopping_mode == 2) {
+                    int count = (int)modes[modeIndex].count;
+                    hopIndex = (hopIndex - 1 + count) % count;
+                    rearmHold(hopIndex);
+                } else {
+                    modeIndex--;
+                    if (modeIndex < 0) modeIndex = (sizeof(modes) / sizeof(modes[0])) - 1;
+                    hopIndex = 0;
+                    need_reshuffle = true;
+                }
                 redraw = true;
-                if (hopping_mode == 2) rearmHold();
             }
             if (check(EscPress)) break;
             if (check(SelPress)) {
@@ -208,7 +232,7 @@ void nrf_jammer() {
                 hopIndex = 0;
                 need_reshuffle = true;
                 redraw = true;
-                if (hopping_mode == 2) rearmHold();
+                if (hopping_mode == 2) rearmHold(hopIndex);
             }
         }
 
