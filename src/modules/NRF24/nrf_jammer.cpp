@@ -4,8 +4,6 @@
 #include "nrf_common.h"
 #include <globals.h>
 
-static constexpr unsigned long NRF_SAFETY_TIMEOUT_MS = 30000UL;
-
 static void shuffleChannels(uint8_t *arr, size_t count) {
     for (size_t i = count - 1; i > 0; i--) {
         size_t j = esp_random() % (i + 1);
@@ -93,9 +91,15 @@ void nrf_jammer() {
         int hopIndex = 0;
         bool redraw = true;
         bool need_reshuffle = true;
-        bool safetyTimeoutReached = false;
-        unsigned long jamStartMs = millis();
         uint8_t shuffled_idx[124];
+
+        // Re-arm the constant carrier on the first channel of the active band set.
+        auto rearmHold = [&]() {
+            if (!CHECK_NRF_SPI(mode)) return;
+            uint8_t ch = modes[modeIndex].channels[0];
+            NRFradio.setChannel(ch);
+            NRFradio.startConstCarrier(RF24_PA_MAX, ch);
+        };
         if (CHECK_NRF_SPI(mode)) {
             NRFradio.setPALevel(RF24_PA_MAX);
             NRFradio.startConstCarrier(RF24_PA_MAX, 50);
@@ -118,11 +122,6 @@ void nrf_jammer() {
         vTaskDelay(50 / portTICK_PERIOD_MS);
 
         while (true) {
-            if (millis() - jamStartMs >= NRF_SAFETY_TIMEOUT_MS) {
-                safetyTimeoutReached = true;
-                break;
-            }
-
             if ((CHECK_NRF_UART(mode)) || (CHECK_NRF_BOTH(mode))) {
                 if (OnX == 0) {
                     NRFSerial.println("RADIOS");
@@ -148,7 +147,8 @@ void nrf_jammer() {
                 String _modeName = String(modes[modeIndex].name) + "            ";
                 _modeName = _modeName.substring(0, 13);
                 padprintln("MODE : " + _modeName);
-                padprintln("HOP  : " + String(hopping_mode == 0 ? "Sequential " : "FHSS        "));
+                const char *hopNames[] = {"Sequential ", "FHSS       ", "Hold       "};
+                padprintln("HOP  : " + String(hopNames[hopping_mode % 3]));
                 padprintln("");
                 padprintln("> Switch Mode: Next/Prev");
                 padprintln("> Hop Mode: Sel");
@@ -163,24 +163,27 @@ void nrf_jammer() {
                 redraw = false;
             }
 
-            hopIndex++;
-            if (hopIndex >= (int)modes[modeIndex].count) {
-                hopIndex = 0;
-                need_reshuffle = true;
-            }
-            uint8_t ch_idx;
-            if (hopping_mode == 1) {
-                if (need_reshuffle) {
-                    size_t cnt = modes[modeIndex].count;
-                    for (size_t i = 0; i < cnt; i++) shuffled_idx[i] = i;
-                    shuffleChannels(shuffled_idx, cnt);
-                    need_reshuffle = false;
+            // Hold keeps one carrier parked on a single frequency; only Sequential/FHSS retune.
+            if (hopping_mode != 2) {
+                hopIndex++;
+                if (hopIndex >= (int)modes[modeIndex].count) {
+                    hopIndex = 0;
+                    need_reshuffle = true;
                 }
-                ch_idx = shuffled_idx[hopIndex];
-            } else {
-                ch_idx = hopIndex;
+                uint8_t ch_idx;
+                if (hopping_mode == 1) {
+                    if (need_reshuffle) {
+                        size_t cnt = modes[modeIndex].count;
+                        for (size_t i = 0; i < cnt; i++) shuffled_idx[i] = i;
+                        shuffleChannels(shuffled_idx, cnt);
+                        need_reshuffle = false;
+                    }
+                    ch_idx = shuffled_idx[hopIndex];
+                } else {
+                    ch_idx = hopIndex;
+                }
+                if (CHECK_NRF_SPI(mode)) { NRFradio.setChannel(modes[modeIndex].channels[ch_idx]); }
             }
-            if (CHECK_NRF_SPI(mode)) { NRFradio.setChannel(modes[modeIndex].channels[ch_idx]); }
 
             if (check(NextPress)) {
                 modeIndex++;
@@ -188,6 +191,7 @@ void nrf_jammer() {
                 hopIndex = 0;
                 need_reshuffle = true;
                 redraw = true;
+                if (hopping_mode == 2) rearmHold();
             }
             if (check(PrevPress)) {
                 modeIndex--;
@@ -195,14 +199,16 @@ void nrf_jammer() {
                 hopIndex = 0;
                 need_reshuffle = true;
                 redraw = true;
+                if (hopping_mode == 2) rearmHold();
             }
             if (check(EscPress)) break;
             if (check(SelPress)) {
                 hopping_mode++;
-                if (hopping_mode > 1) hopping_mode = 0;
+                if (hopping_mode > 2) hopping_mode = 0;
                 hopIndex = 0;
                 need_reshuffle = true;
                 redraw = true;
+                if (hopping_mode == 2) rearmHold();
             }
         }
 
@@ -212,8 +218,6 @@ void nrf_jammer() {
 
         }
         if ((CHECK_NRF_UART(mode)) || (CHECK_NRF_BOTH(mode))) { NRFSerial.println("OFF"); }
-
-        if (safetyTimeoutReached) { displayWarning("Safety timeout (30s) reached", true); }
 
     } else {
         displayError("NRF24 not found", true);

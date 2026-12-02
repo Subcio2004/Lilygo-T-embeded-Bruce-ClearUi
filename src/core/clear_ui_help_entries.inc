@@ -159,7 +159,7 @@ CLEAR_HELP("", "Change Frequency", "Set the LoRa carrier frequency.")
 CLEAR_HELP("", "Information", "Show details of detected 2.4 GHz devices.")
 CLEAR_HELP("NRF24", "Spectrum", "Plot activity across the 2.4 GHz band.")
 CLEAR_HELP("", "MouseJack", "Inject keystrokes into a nearby wireless mouse or keyboard.")
-CLEAR_HELP("", "NRF Jammer", "Jam the 2.4 GHz channels around a target.")
+CLEAR_HELP("", "NRF Jammer", "Flood 2.4 GHz with a constant carrier, hold one channel or hop a band.")
 CLEAR_HELP("", "Config pins", "Remap the SPI pins feeding the NRF24 module.")
 // FM submenu.
 CLEAR_HELP("", "Brdcast std", "Broadcast audio on the standard FM band.")
