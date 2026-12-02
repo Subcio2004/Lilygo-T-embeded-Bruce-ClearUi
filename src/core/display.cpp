@@ -569,6 +569,8 @@ static String clearUiDescription(const String &context, const String &label) {
     if (label.startsWith("InstaBoot:")) return "Skip the startup splash screen.";
     if (label.startsWith("WiFi Startup:")) return "Connect to saved Wi-Fi at startup.";
     if (label.startsWith("Keyboard Language:")) return "Choose the on-screen keyboard layout.";
+    if (label.startsWith("Hidden Networks:")) return "Include hidden Wi-Fi networks in scans.";
+    if (label.startsWith("Daylight Savings")) return "Adjust the clock for daylight saving time.";
     return "";
 }
 static String clearUiClip(String s, int cap) {
@@ -693,7 +695,7 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     tft.setTextColor(pal.text, pal.bg);
     tft.drawString(clearUiClip(heading, titleMaxChars), left + 6, titleY, FP);
     tft.setTextColor(pal.muted, pal.bg);
-    tft.drawString("C18", left + rowsWidth - markerW - counterW - 10, titleY, FP);
+    tft.drawString("C19", left + rowsWidth - markerW - counterW - 10, titleY, FP);
     tft.setTextColor(pal.accent, pal.bg);
     tft.drawString(counter, left + rowsWidth - counterW - 6, titleY, FP);
 
