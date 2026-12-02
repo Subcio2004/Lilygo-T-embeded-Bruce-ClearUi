@@ -693,38 +693,46 @@ static bool clearUiRender(int index, std::vector<Option> &options, const char *t
     tft.setTextColor(pal.text, pal.bg);
     tft.drawString(clearUiClip(heading, titleMaxChars), left + 6, titleY, FP);
     tft.setTextColor(pal.muted, pal.bg);
-    tft.drawString("C17", left + rowsWidth - markerW - counterW - 10, titleY, FP);
+    tft.drawString("C18", left + rowsWidth - markerW - counterW - 10, titleY, FP);
     tft.setTextColor(pal.accent, pal.bg);
     tft.drawString(counter, left + rowsWidth - counterW - 6, titleY, FP);
 
-    // Row labels: measured fontWidth decides scale, measured fontHeight centers inside the bar.
+    // Row labels: measured width AND height pick the size; ML_DATUM centers vertically inside each bar.
+    // Same alignment used for selected, unselected and disabled rows so every label sits identically.
     const int labelArea = rowsWidth - 2 * CLEAR_UI_ROW_INSET_X - CLEAR_UI_IND_WIDTH - 26;
+    tft.setTextDatum(ML_DATUM);
     for (int i = 0; i < visibleCount; ++i) {
         const int optionIndex = firstVisible + i;
         if (optionIndex >= count) break;
         const int ry = rowsTop + i * rowPitch;
+        const int midY = ry + rowHeight / 2;
         const bool selected = optionIndex == index;
         const uint16_t fill = selected ? pal.accent : pal.panel;
         const uint16_t ink = selected ? selectedText : (options[optionIndex].enabled ? panelText : clearUiBlend(panelText, pal.panel, 130));
+
         tft.setTextSize(FM);
-        const bool fitMedium = tft.textWidth(options[optionIndex].label) <= labelArea;
-        const int scale = fitMedium ? FM : FP;
-        const int fLabel = tft.fontHeight(scale);
-        const int textY = ry + (rowHeight - fLabel) / 2;
+        int scale = FM;
+        if (tft.textWidth(options[optionIndex].label) > labelArea || tft.fontHeight(FM) > rowHeight) scale = FP;
+        if (tft.fontHeight(scale) > rowHeight) scale = FP;
+
+        const int maxChars = labelArea / (LW * scale);
         tft.setTextSize(scale);
         tft.setTextColor(ink, fill);
-        tft.drawString(clearUiClip(options[optionIndex].label, labelArea / (LW * scale)), left + 20, textY, FP);
+        tft.drawString(clearUiClip(options[optionIndex].label, maxChars), left + 20, midY, FP);
         if (selected) {
             tft.setTextSize(FP);
             tft.setTextColor(ink, fill);
-            tft.drawString(">", left + 8, ry + (rowHeight - fSmall) / 2, FP);
+            tft.drawString(">", left + 8, midY, FP);
         }
     }
+    tft.setTextDatum(TL_DATUM);
 
     // Tooltip band background, then wrapped description inside its own rect.
     tft.fillRoundRect(left + CLEAR_UI_ROW_INSET_X, tooltipTop, rowsWidth - 2 * CLEAR_UI_ROW_INSET_X, tooltipHeight - 2, 4, pal.panel);
     if (desc.length()) {
         tft.setTextSize(FP);
+        tft.setTextDatum(TL_DATUM);
+        tft.setTextColor(panelText, pal.panel);
         tft.setTextColor(panelText, pal.panel);
         const auto lines = clearUiWrap(desc, rowsWidth / wSmall, CLEAR_UI_TIP_LINES);
         for (size_t i = 0; i < lines.size(); ++i) {
